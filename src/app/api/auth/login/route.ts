@@ -22,9 +22,11 @@ export async function GET() {
       { cache: "no-store" }
     );
 
-    if (!discoveryResponse.ok) {
-      throw new Error("Unable to load Shopify authentication");
-    }
+   if (!discoveryResponse.ok) {
+  throw new Error(
+    `Shopify discovery failed: HTTP ${discoveryResponse.status}`
+  );
+}
 
     const config = await discoveryResponse.json();
 
