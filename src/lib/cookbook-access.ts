@@ -13,8 +13,12 @@ type Order = {
   financialStatus: string | null;
   cancelledAt: string | null;
   lineItems: {
-    nodes: Array<{ productId: string | null }>;
-    pageInfo: { hasNextPage: boolean };
+    nodes: Array<{
+      productId: string | null;
+    }>;
+    pageInfo: {
+      hasNextPage: boolean;
+    };
   };
 };
 
@@ -30,15 +34,22 @@ type OrdersResult = {
       };
     };
   };
-  errors?: Array<{ message: string }>;
+  errors?: Array<{
+    message: string;
+  }>;
 };
+
+const SHOPIFY_USER_AGENT = "TheEasyEatsClubApp/1.0";
 
 export async function hasCookbookAccess(
   cookbookId: CookbookId
 ): Promise<boolean> {
   const cookieStore = await cookies();
 
-  const appToken = cookieStore.get("eec_session")?.value;
+  const appToken = cookieStore.get(
+    "eec_session"
+  )?.value;
+
   const shopifyToken = cookieStore.get(
     "eec_shopify_session"
   )?.value;
@@ -46,7 +57,12 @@ export async function hasCookbookAccess(
   const secret = process.env.EEC_SESSION_SECRET;
   const shop = process.env.SHOPIFY_SHOP_DOMAIN;
 
-  if (!appToken || !shopifyToken || !secret || !shop) {
+  if (
+    !appToken ||
+    !shopifyToken ||
+    !secret ||
+    !shop
+  ) {
     redirect("/api/auth/login");
   }
 
@@ -72,11 +88,12 @@ export async function hasCookbookAccess(
 
     customerId = payload.sub;
   } catch (error) {
-    // Preserve Next.js redirects.
     if (
       error instanceof Error &&
       "digest" in error &&
-      String(error.digest).startsWith("NEXT_REDIRECT")
+      String(error.digest).startsWith(
+        "NEXT_REDIRECT"
+      )
     ) {
       throw error;
     }
@@ -84,28 +101,48 @@ export async function hasCookbookAccess(
     redirect("/api/auth/login");
   }
 
-  const session = await readShopifySession(shopifyToken);
+  const session = await readShopifySession(
+    shopifyToken
+  );
 
-  if (!session || session.customerId !== customerId) {
+  if (
+    !session ||
+    session.customerId !== customerId
+  ) {
     redirect("/api/auth/login");
   }
 
+  // Retrieve the Shopify Customer Account API endpoint.
+
   const discovery = await fetch(
     `https://${shop}/.well-known/customer-account-api`,
-    { cache: "no-store" }
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": SHOPIFY_USER_AGENT,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    }
   );
 
   if (!discovery.ok) {
-    throw new Error("Cannot connect to Shopify.");
+    throw new Error(
+      `Shopify API discovery failed: HTTP ${discovery.status}`
+    );
   }
 
   const config = await discovery.json();
 
   if (typeof config.graphql_api !== "string") {
-    throw new Error("Missing Shopify API endpoint.");
+    throw new Error(
+      "Missing Shopify API endpoint."
+    );
   }
 
   const endpoint = new URL(config.graphql_api);
+
+  // Only allow HTTPS Shopify endpoints.
 
   if (
     endpoint.protocol !== "https:" ||
@@ -115,7 +152,9 @@ export async function hasCookbookAccess(
       endpoint.hostname === shop
     )
   ) {
-    throw new Error("Invalid Shopify API endpoint.");
+    throw new Error(
+      "Invalid Shopify API endpoint."
+    );
   }
 
   const expectedProductId =
@@ -148,41 +187,64 @@ export async function hasCookbookAccess(
 
   let cursor: string | null = null;
 
-  // Safety limit: never grant access from incomplete
-  // or unverified order information.
+  // Verify paid orders on the server.
+  // Never grant access from incomplete or
+  // unverified information.
+
   for (let page = 0; page < 20; page++) {
-    const response = await fetch(endpoint.toString(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: session.accessToken,
-      },
-      body: JSON.stringify({
-        query,
-        variables: { cursor },
-      }),
-      cache: "no-store",
-    });
+    const response = await fetch(
+      endpoint.toString(),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "User-Agent": SHOPIFY_USER_AGENT,
+          Authorization: session.accessToken,
+        },
+        body: JSON.stringify({
+          query,
+          variables: {
+            cursor,
+          },
+        }),
+        cache: "no-store",
+      }
+    );
 
     if (response.status === 401) {
       redirect("/api/auth/login");
     }
 
     if (!response.ok) {
-      throw new Error("Shopify order request failed.");
+      throw new Error(
+        `Shopify order request failed: HTTP ${response.status}`
+      );
     }
 
     const result =
       (await response.json()) as OrdersResult;
 
     if (result.errors?.length) {
-      throw new Error("Shopify returned a query error.");
+      console.error(
+        "Shopify cookbook access GraphQL error:",
+        result.errors.map((item) => item.message)
+      );
+
+      throw new Error(
+        "Shopify returned a query error."
+      );
     }
 
     const orders = result.data?.customer?.orders;
 
-    if (!orders || !Array.isArray(orders.nodes)) {
-      throw new Error("Invalid Shopify order response.");
+    if (
+      !orders ||
+      !Array.isArray(orders.nodes)
+    ) {
+      throw new Error(
+        "Invalid Shopify order response."
+      );
     }
 
     for (const order of orders.nodes) {
@@ -193,13 +255,22 @@ export async function hasCookbookAccess(
         continue;
       }
 
-      if (order.lineItems?.pageInfo?.hasNextPage) {
+      if (
+        !order.lineItems ||
+        !Array.isArray(order.lineItems.nodes)
+      ) {
+        throw new Error(
+          "Incomplete Shopify line items."
+        );
+      }
+
+      if (order.lineItems.pageInfo?.hasNextPage) {
         throw new Error(
           "An order contains more items than checked."
         );
       }
 
-      for (const item of order.lineItems?.nodes ?? []) {
+      for (const item of order.lineItems.nodes) {
         const productId =
           item.productId?.split("/").pop();
 
@@ -217,7 +288,9 @@ export async function hasCookbookAccess(
       !orders.pageInfo.endCursor ||
       orders.pageInfo.endCursor === cursor
     ) {
-      throw new Error("Incomplete Shopify order history.");
+      throw new Error(
+        "Incomplete Shopify order history."
+      );
     }
 
     cursor = orders.pageInfo.endCursor;
