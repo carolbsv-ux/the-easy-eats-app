@@ -1,0 +1,11 @@
+THE EASY EATS CLUB — WEEK 1 HERO IMAGE UPDATE
+
+IMPORTANT: This ZIP only replaces 7 files named hero.webp. It does NOT modify code, ingredients or step images.
+
+INSTALLATION:
+1. Extract the ZIP into the root of your Next.js project (the-easy-eats-app).
+2. Accept merging public/recipes and replacing the existing hero.webp files.
+3. To update the deployed Cloudflare site, commit and push the files to GitHub.
+
+SOURCE QUALITY:
+Two hero images (creamy garlic chicken pasta and tuna sweetcorn jacket potatoes) are newly generated at high original resolution. Five other hero images are improved crops of the user's original ebook pages and enlarged to 1800x1500; they do not have true high-resolution photographic detail and may still look softer up close. Consider them provisional replacements, not final photographic assets.

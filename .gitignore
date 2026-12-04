@@ -49,3 +49,5 @@ next-env.d.ts
 # Cloudflare local secrets
 .dev.vars
 .dev.vars.*
+# Ignore accidentally nested recipe folders
+/public/recipes/public/
