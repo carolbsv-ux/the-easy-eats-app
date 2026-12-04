@@ -18,9 +18,16 @@ export async function GET() {
 
   try {
     const discoveryResponse = await fetch(
-      `https://${shop}/.well-known/openid-configuration`,
-      { cache: "no-store" }
-    );
+  `https://${shop}/.well-known/openid-configuration`,
+  {
+    method: "GET",
+    headers: {
+      "User-Agent": "TheEasyEatsClubApp/1.0",
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  }
+);
 
    if (!discoveryResponse.ok) {
   throw new Error(
