@@ -58,9 +58,16 @@ export async function GET(request: NextRequest) {
 
     // Discover the official Customer Account API endpoint.
     const discovery = await fetch(
-      `https://${shop}/.well-known/customer-account-api`,
-      { cache: "no-store" }
-    );
+  `https://${shop}/.well-known/customer-account-api`,
+  {
+    method: "GET",
+    headers: {
+      "User-Agent": "TheEasyEatsClubApp/1.0",
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  }
+);
 
     if (!discovery.ok) {
       throw new Error("Shopify API discovery failed");
