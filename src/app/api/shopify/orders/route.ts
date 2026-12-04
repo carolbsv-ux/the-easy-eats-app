@@ -118,18 +118,22 @@ export async function GET(request: NextRequest) {
       }
     `;
 
-    const apiResponse = await fetch(
-      graphqlUrl.toString(),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: session.accessToken,
-        },
-        body: JSON.stringify({ query }),
-        cache: "no-store",
-      }
-    );
+  
+const apiResponse = await fetch(
+  graphqlUrl.toString(),
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": "TheEasyEatsClubApp/1.0",
+      Authorization: session.accessToken,
+    },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+  }
+);
+
 
     if (!apiResponse.ok) {
       return respond(
