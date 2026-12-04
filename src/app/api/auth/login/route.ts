@@ -86,7 +86,12 @@ export async function GET() {
     return response;
 
   } catch (error) {
-    console.error("Shopify login error:", error);
+    console.error(
+  "Shopify login error detail:",
+  error instanceof Error
+    ? `${error.name}: ${error.message}`
+    : String(error)
+);
 
     return NextResponse.json(
       { error: "Unable to start login" },
