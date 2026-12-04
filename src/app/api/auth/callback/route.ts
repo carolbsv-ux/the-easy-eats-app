@@ -19,10 +19,13 @@ type ShopifyTokenResponse = {
   expires_in?: unknown;
 };
 
+const SHOPIFY_USER_AGENT = "TheEasyEatsClubApp/1.0";
+
 function clearTemporaryCookies(response: NextResponse) {
   response.cookies.delete("eec_oauth_state");
   response.cookies.delete("eec_oauth_verifier");
   response.cookies.delete("eec_oauth_nonce");
+
   return response;
 }
 
@@ -33,6 +36,7 @@ function errorResponse(message: string, status: number) {
   );
 
   response.headers.set("Cache-Control", "no-store");
+
   return clearTemporaryCookies(response);
 }
 
@@ -92,13 +96,24 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    // 1. Load Shopify OpenID configuration.
+
     const discoveryResponse = await fetch(
       `https://${shop}/.well-known/openid-configuration`,
-      { cache: "no-store" }
+      {
+        method: "GET",
+        headers: {
+          "User-Agent": SHOPIFY_USER_AGENT,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
     );
 
     if (!discoveryResponse.ok) {
-      throw new Error("OpenID discovery failed");
+      throw new Error(
+        `OpenID discovery failed: HTTP ${discoveryResponse.status}`
+      );
     }
 
     const config =
@@ -106,12 +121,16 @@ export async function GET(request: NextRequest) {
 
     const redirectUri = `${appUrl}/api/auth/callback`;
 
+    // 2. Exchange the authorisation code for Shopify tokens.
+
     const tokenResponse = await fetch(
       config.token_endpoint,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": SHOPIFY_USER_AGENT,
+          Accept: "application/json",
         },
         body: new URLSearchParams({
           grant_type: "authorization_code",
@@ -125,7 +144,9 @@ export async function GET(request: NextRequest) {
     );
 
     if (!tokenResponse.ok) {
-      throw new Error("Token exchange failed");
+      throw new Error(
+        `Token exchange failed: HTTP ${tokenResponse.status}`
+      );
     }
 
     const tokens =
@@ -138,11 +159,21 @@ export async function GET(request: NextRequest) {
       !Number.isFinite(tokens.expires_in) ||
       tokens.expires_in <= 60
     ) {
-      throw new Error("Missing or invalid Shopify tokens");
+      throw new Error(
+        "Missing or invalid Shopify tokens"
+      );
     }
 
+    // 3. Verify the signed Shopify identity token.
+
     const JWKS = createRemoteJWKSet(
-      new URL(config.jwks_uri)
+      new URL(config.jwks_uri),
+      {
+        headers: {
+          "User-Agent": SHOPIFY_USER_AGENT,
+          Accept: "application/json",
+        },
+      }
     );
 
     const { payload } = await jwtVerify(
@@ -156,20 +187,25 @@ export async function GET(request: NextRequest) {
     );
 
     if (payload.nonce !== savedNonce) {
-      throw new Error("Invalid authentication nonce");
+      throw new Error(
+        "Invalid authentication nonce"
+      );
     }
 
     if (
       typeof payload.sub !== "string" ||
       !payload.sub
     ) {
-      throw new Error("Invalid customer identity");
+      throw new Error(
+        "Invalid customer identity"
+      );
     }
 
-    // Keep the existing application session so that
-    // proxy.ts and /api/auth/me continue to work.
+    // 4. Create the existing app login session.
 
-    const secret = new TextEncoder().encode(sessionSecret);
+    const secret = new TextEncoder().encode(
+      sessionSecret
+    );
 
     const sessionToken = await new SignJWT({
       authenticated: true,
@@ -182,8 +218,7 @@ export async function GET(request: NextRequest) {
       .setExpirationTime("1h")
       .sign(secret);
 
-    // Create a separate encrypted session containing
-    // the Shopify Customer Account API access token.
+    // 5. Create the encrypted Shopify API session.
 
     const shopifySession = await createShopifySession(
       payload.sub,
@@ -191,22 +226,29 @@ export async function GET(request: NextRequest) {
       tokens.expires_in
     );
 
+    // 6. Redirect the customer to the homepage.
+
     const response = NextResponse.redirect(
       new URL("/", appUrl)
     );
 
-    response.headers.set("Cache-Control", "no-store");
+    response.headers.set(
+      "Cache-Control",
+      "no-store"
+    );
 
-    // Existing login session.
-    response.cookies.set("eec_session", sessionToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60,
-    });
+    response.cookies.set(
+      "eec_session",
+      sessionToken,
+      {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60,
+      }
+    );
 
-    // Encrypted Shopify API session.
     response.cookies.set(
       "eec_shopify_session",
       shopifySession.token,
@@ -224,7 +266,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error(
       "Shopify authentication failed:",
-      error instanceof Error ? error.message : "Unknown error"
+      error instanceof Error
+        ? `${error.name}: ${error.message}`
+        : String(error)
     );
 
     return errorResponse(
