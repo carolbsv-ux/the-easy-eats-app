@@ -65,14 +65,45 @@ function formatIngredient(
     carrots: "carrot",
     pieces: "piece",
     "spring onions": "spring onion",
+    heads: "head",
+    sachets: "sachet",
+    tortillas: "tortilla",
+    wraps: "wrap",
+    handfuls: "handful",
+    leeks: "leek",
+    limes: "lime",
+    lemons: "lemon",
+    avocados: "avocado",
+    cucumbers: "cucumber",
+    courgettes: "courgette",
   };
 
+  const matchingPlural = Object.keys(singular).find(
+    (plural) => singular[plural] === ingredient.unit
+  );
+  const pluralUnit = matchingPlural ?? ingredient.unit;
   const unit =
-    amount === 1
-      ? singular[ingredient.unit] ?? ingredient.unit
-      : ingredient.unit;
+    amount <= 1
+      ? singular[pluralUnit] ?? pluralUnit
+      : pluralUnit;
 
   return `${quantity} ${unit}`;
+}
+
+// Only scale notes that explicitly give an approximate total weight
+// for the original four servings, never pack sizes such as "400g per tin".
+function formatIngredientNote(
+  ingredient: RecipeIngredient,
+  servings: ServingCount
+): string {
+  const note = ingredient.note ?? "";
+  const approxWeight = note.match(
+    /^(?:approx\.?|about)\s*(\d+(?:\.\d+)?)\s*g(?:\s*for\s*4)?$/i
+  );
+  if (approxWeight) {
+    return `Approx. ${Number((Number(approxWeight[1]) * servings / 4).toFixed(2))}g`;
+  }
+  return note;
 }
 
 export default function RecipeDetail({
@@ -268,16 +299,7 @@ export default function RecipeDetail({
                     {ingredient.note &&
                       ingredient.amountForFour !== undefined && (
                         <p className="mt-1 text-[11px] leading-4 text-[#625E57]">
-                          {ingredient.unit === "breasts"
-                            ? `Approx. ${
-                                (300 * servings) / 4
-                              }g`
-                            : ingredient.unit === "fillets" ||
-                                ingredient.unit === "pieces"
-                              ? `Approx. ${
-                                  (600 * servings) / 4
-                                }g`
-                              : ingredient.note}
+                          {formatIngredientNote(ingredient, servings)}
                         </p>
                       )}
                   </div>
