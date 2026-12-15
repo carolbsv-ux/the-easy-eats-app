@@ -4,7 +4,6 @@ import { EncryptJWT, jwtDecrypt } from "jose";
 type ShopifySession = {
   customerId: string;
   accessToken: string;
-  idToken?: string;
 };
 
 function getSessionKey(): Uint8Array {
@@ -20,10 +19,9 @@ function getSessionKey(): Uint8Array {
 export async function createShopifySession(
   customerId: string,
   accessToken: string,
-  idToken: string,
   expiresIn: number
 ): Promise<{ token: string; maxAge: number }> {
-  if (!customerId || !accessToken || !idToken) {
+  if (!customerId || !accessToken) {
     throw new Error("Missing session data");
   }
 
@@ -38,7 +36,6 @@ export async function createShopifySession(
 
   const token = await new EncryptJWT({
     accessToken,
-    idToken,
   })
     .setProtectedHeader({
       alg: "dir",
@@ -81,7 +78,6 @@ export async function readShopifySession(
     return {
       customerId: payload.sub,
       accessToken: payload.accessToken,
-      idToken: typeof payload.idToken === "string" ? payload.idToken : undefined,
     };
   } catch {
     return null;
