@@ -8,6 +8,8 @@ import {
 export default defineConfig({
   worker: defineWorker({
     name: "the-easy-eats-app",
+    domains: ["app.theeasyeatsclub.com"],
+workersDev: true,
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-03",
 
