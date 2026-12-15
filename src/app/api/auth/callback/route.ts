@@ -223,7 +223,8 @@ export async function GET(request: NextRequest) {
     const shopifySession = await createShopifySession(
       payload.sub,
       tokens.access_token,
-      tokens.expires_in
+      tokens.expires_in,
+      tokens.id_token
     );
 
     // 6. Redirect the customer to the homepage.
