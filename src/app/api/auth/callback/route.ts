@@ -223,6 +223,7 @@ export async function GET(request: NextRequest) {
     const shopifySession = await createShopifySession(
       payload.sub,
       tokens.access_token,
+      tokens.id_token,
       tokens.expires_in
     );
 
